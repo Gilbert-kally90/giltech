@@ -25,6 +25,7 @@ function problems(name: string, v: string): string[] {
 export default function SetupCheck() {
   const [result, setResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [server, setServer] = useState<string | null>(null);
 
   async function testKey() {
     setBusy(true); setResult(null);
@@ -32,16 +33,27 @@ export default function SetupCheck() {
       const res = await fetch(`https://identitytoolkit.googleapis.com/v1/projects?key=${encodeURIComponent(cfg.apiKey.trim())}`);
       const body = await res.json().catch(() => ({}));
       if (res.ok) {
-        const pid = body.projectId as string | undefined;
-        setResult(pid && pid !== cfg.projectId.trim()
-          ? `The key works, but it belongs to project "${pid}", not "${cfg.projectId}". Use the key from the right project.`
-          : `The key works for project "${pid ?? cfg.projectId}". Sign-in should work.`);
+        // Google answers with the project number; the appId contains the same number.
+        const pid = String(body.projectId ?? '');
+        const projectNumber = cfg.appId.split(':')[1] ?? '';
+        setResult(pid && pid !== cfg.projectId && pid !== projectNumber
+          ? `The key works, but it belongs to another project (${pid}). Use the key from project ${cfg.projectId}.`
+          : `The key works for project ${cfg.projectId}. Sign-in should work.`);
       } else {
         setResult(`Google rejected the key: ${body?.error?.message ?? res.status}. Copy the key again from Firebase > Project settings > General > Your apps > Config.`);
       }
     } catch {
       setResult('Could not reach Google. Check the internet connection.');
     } finally { setBusy(false); }
+  }
+
+  async function testServer() {
+    setServer('Testing…');
+    try {
+      const r = await fetch('/api/setup-check', { cache: 'no-store' });
+      const b = await r.json();
+      setServer(Object.entries(b.checks as Record<string, string>).map(([k, v]) => `${k}: ${v}`).join('\n') + `\nFirestore from the server: ${b.firestore}`);
+    } catch { setServer('Could not reach the server check.'); }
   }
 
   const rows = (Object.keys(cfg) as (keyof typeof cfg)[]).map(k => ({ k, v: cfg[k], p: problems(k, cfg[k]) }));
@@ -67,6 +79,12 @@ export default function SetupCheck() {
         style={{ font: 'inherit', fontWeight: 600, padding: '10px 18px', borderRadius: 8, border: 0, background: '#0f6e6a', color: '#fff' }}>
         {busy ? 'Testing…' : 'Test the API key with Google'}</button></p>
       {result && <p style={{ padding: 12, background: '#f4f6f8', borderRadius: 8 }}>{result}</p>}
+      <h2 style={{ fontSize: 17, marginTop: 28 }}>Server settings</h2>
+      <p>Used when learners join and when tests are scored. The private key is never shown.</p>
+      <p><button onClick={testServer}
+        style={{ font: 'inherit', fontWeight: 600, padding: '10px 18px', borderRadius: 8, border: 0, background: '#0f6e6a', color: '#fff' }}>
+        Test the server settings</button></p>
+      {server && <pre style={{ whiteSpace: 'pre-wrap', padding: 12, background: '#f4f6f8', borderRadius: 8, font: '14px/1.5 ui-monospace, monospace' }}>{server}</pre>}
       <p style={{ color: '#5b6876', fontSize: 13 }}>If you change a value in Vercel, redeploy with “Use existing Build Cache” switched off, then reload this page.</p>
     </main>
   );
