@@ -3,13 +3,9 @@
 // the API key against Google. These values are public by design (they are in every page),
 // so showing them is safe. Server secrets are never shown.
 import { useState } from 'react';
+import { configNotes, webConfig } from '../../lib/firebaseConfig';
 
-const cfg = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? '',
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? '',
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? '',
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID ?? '',
-};
+const cfg = webConfig;
 const build = {
   commit: (process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 7) || 'unknown',
   env: process.env.NEXT_PUBLIC_VERCEL_ENV ?? 'unknown',
@@ -52,7 +48,8 @@ export default function SetupCheck() {
   return (
     <main style={{ font: '15px/1.5 system-ui, sans-serif', maxWidth: 760, margin: '24px auto', padding: 16 }}>
       <h1 style={{ fontSize: 22 }}>Setup check</h1>
-      <p>Build: commit <b>{build.commit}</b> ({build.env}). These are the Firebase web settings built into this version of the site.</p>
+      <p>Build: commit <b>{build.commit}</b> ({build.env}). These are the Firebase web settings this version of the site uses.</p>
+      {configNotes.map(n => <p key={n} style={{ padding: 10, background: '#fff4e0', color: '#9a5b00', borderRadius: 8 }}>{n}</p>)}
       <table style={{ borderCollapse: 'collapse', width: '100%' }}>
         <tbody>
           {rows.map(r => (

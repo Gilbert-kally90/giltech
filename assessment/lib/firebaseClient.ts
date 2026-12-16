@@ -3,26 +3,17 @@
 // offline, then sends them when the connection returns. This is the offline mode
 // for assessment: download the test while online, answer offline, sync later.
 //
-// Put the web config from Firebase console > Project settings > Your apps in
-// NEXT_PUBLIC_FIREBASE_* environment variables. These values are not secret.
+// The web config is in lib/firebaseConfig.ts (public values; Vercel variables may override).
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, signInAnonymously } from 'firebase/auth';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, getFirestore,
 } from 'firebase/firestore';
 
-// Trimmed and stripped of stray quotes, so a value pasted with a space, line break
-// or quote marks in Vercel still works.
-const clean = (v?: string) => v?.trim().replace(/^["']|["',]$/g, '').trim() || undefined;
-const config = {
-  apiKey: clean(process.env.NEXT_PUBLIC_FIREBASE_API_KEY),
-  authDomain: clean(process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN),
-  projectId: clean(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID),
-  appId: clean(process.env.NEXT_PUBLIC_FIREBASE_APP_ID),
-};
+import { webConfig } from './firebaseConfig';
 
-// False when the NEXT_PUBLIC_FIREBASE_ variables were missing at build time
-// (they are built into the page, so adding them in Vercel needs a redeploy).
+const config = webConfig;
+
 export const firebaseConfigured = Boolean(config.apiKey && config.projectId && config.appId);
 
 const isNew = !getApps().length;
