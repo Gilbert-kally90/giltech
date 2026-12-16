@@ -6,7 +6,7 @@
 // Put the web config from Firebase console > Project settings > Your apps in
 // NEXT_PUBLIC_FIREBASE_* environment variables. These values are not secret.
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, signInAnonymously } from 'firebase/auth';
+import { getAuth, signInAnonymously, type Auth } from 'firebase/auth';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, getFirestore,
 } from 'firebase/firestore';
@@ -24,7 +24,9 @@ export const app = isNew ? initializeApp(config) : getApps()[0];
 export const db = isNew && typeof window !== 'undefined'
   ? initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) })
   : getFirestore(app);
-export const auth = getAuth(app);
+// getAuth validates the API key immediately, so only create it in the browser.
+// Auth is used only inside effects and event handlers, which never run during server rendering.
+export const auth = (typeof window !== 'undefined' ? getAuth(app) : null) as unknown as Auth;
 
 // Learners: sign in anonymously, then call /api/join with class code + PIN.
 export async function joinClass(joinCode: string, pin: string) {
