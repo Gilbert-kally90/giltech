@@ -11,11 +11,14 @@ import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, getFirestore,
 } from 'firebase/firestore';
 
+// Trimmed and stripped of stray quotes, so a value pasted with a space, line break
+// or quote marks in Vercel still works.
+const clean = (v?: string) => v?.trim().replace(/^["']|["',]$/g, '').trim() || undefined;
 const config = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+  apiKey: clean(process.env.NEXT_PUBLIC_FIREBASE_API_KEY),
+  authDomain: clean(process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN),
+  projectId: clean(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID),
+  appId: clean(process.env.NEXT_PUBLIC_FIREBASE_APP_ID),
 };
 
 // False when the NEXT_PUBLIC_FIREBASE_ variables were missing at build time
