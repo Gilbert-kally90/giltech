@@ -18,6 +18,10 @@ const config = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
+// False when the NEXT_PUBLIC_FIREBASE_ variables were missing at build time
+// (they are built into the page, so adding them in Vercel needs a redeploy).
+export const firebaseConfigured = Boolean(config.apiKey && config.projectId && config.appId);
+
 const isNew = !getApps().length;
 export const app = isNew ? initializeApp(config) : getApps()[0];
 // The offline cache exists only in the browser; during server rendering use the plain client.

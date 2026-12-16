@@ -6,7 +6,7 @@ import {
   signInWithEmailAndPassword, signOut, type User,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db } from '../../lib/firebaseClient';
+import { auth, db, firebaseConfigured } from '../../lib/firebaseClient';
 import s from './teacher.module.css';
 
 type State = { kind: 'loading' } | { kind: 'out' } | { kind: 'noRole'; user: User } | { kind: 'ok'; user: User; role: string };
@@ -83,6 +83,24 @@ function RequestAccess({ user }: { user: User }) {
   );
 }
 
+// Plain-language messages for Firebase sign-in errors. Unknown errors show their code,
+// so a setup problem can be diagnosed from a screenshot.
+function authMessage(err: unknown): string {
+  const code = (err as { code?: string }).code ?? '';
+  const msg = (err as { message?: string }).message ?? '';
+  if (!firebaseConfigured) return 'This site is missing its Firebase settings. In Vercel, add the NEXT_PUBLIC_FIREBASE_ variables, then redeploy. (setup/missing-config)';
+  if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) return 'Email or password is not correct.';
+  if (code.includes('email-already-in-use')) return 'An account with this email already exists. Sign in instead.';
+  if (code.includes('weak-password')) return 'Use a password of at least 8 characters.';
+  if (code.includes('invalid-email')) return 'That email address does not look right.';
+  if (code.includes('operation-not-allowed')) return 'Email/Password sign-in is not switched on in Firebase (Authentication > Sign-in method). (' + code + ')';
+  if (code.includes('api-key') || msg.includes('api-key')) return 'The Firebase API key in Vercel is wrong or missing. Check NEXT_PUBLIC_FIREBASE_API_KEY, then redeploy. (' + (code || 'api-key') + ')';
+  if (code.includes('unauthorized-domain')) return 'This web address is not authorised in Firebase (Authentication > Settings > Authorized domains). (' + code + ')';
+  if (code.includes('network-request-failed')) return 'No connection to Firebase. Check the internet connection and try again. (' + code + ')';
+  if (code.includes('too-many-requests')) return 'Too many attempts. Wait a few minutes and try again.';
+  return 'Could not sign in. Error code: ' + (code || msg || 'unknown');
+}
+
 function SignIn() {
   const [mode, setMode] = useState<'in' | 'new'>('in');
   const [email, setEmail] = useState('');
@@ -97,11 +115,7 @@ function SignIn() {
       if (mode === 'in') await signInWithEmailAndPassword(auth, email, password);
       else await createUserWithEmailAndPassword(auth, email, password);
     } catch (err) {
-      const code = (err as { code?: string }).code ?? '';
-      setMsg(code.includes('invalid-credential') || code.includes('wrong-password') ? 'Email or password is not correct.'
-        : code.includes('email-already-in-use') ? 'An account with this email already exists. Sign in instead.'
-        : code.includes('weak-password') ? 'Use a password of at least 8 characters.'
-        : 'Could not sign in. Check your connection and try again.');
+      setMsg(authMessage(err));
     } finally { setBusy(false); }
   }
 

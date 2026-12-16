@@ -36,7 +36,8 @@ export default function JoinPage() {
       const r = await joinClass(code, pin);
       setSession({ classId: r.classId, learnerPid: r.learnerPid });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not join. Check the code and PIN.');
+      const code = (err as { code?: string }).code;
+      setError(code ? `Could not join. Error code: ${code}` : err instanceof Error ? err.message : 'Could not join. Check the code and PIN.');
     } finally {
       setBusy(false);
     }
