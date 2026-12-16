@@ -1,0 +1,158 @@
+rules_version = '2';
+
+// Gilly Tech diagnostic assessment module: Firestore security rules (Spark plan).
+//
+// Roles
+//   admin    users/{uid}.role == 'admin'    manages items, keys and everything else
+//   teacher  users/{uid}.role == 'teacher'  manages own classes, assignments, consents
+//   learner  anonymous sign-in + learnerSessions/{uid}, written only by the /api/join route
+//
+// Answer keys live in itemKeys and are never readable by learners.
+// Scores are written only by the /api/score route (Admin SDK bypasses these rules).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function hasRole() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function role() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role; }
+    function isStaff() { return hasRole() && role() in ['teacher', 'admin']; }
+    function isAdmin() { return hasRole() && role() == 'admin'; }
+
+    function hasSession() { return signedIn() && exists(/databases/$(database)/documents/learnerSessions/$(request.auth.uid)); }
+    function session() { return get(/databases/$(database)/documents/learnerSessions/$(request.auth.uid)).data; }
+
+    function teaches(classId) {
+      return isStaff() && get(/databases/$(database)/documents/classes/$(classId)).data.teacherUid == request.auth.uid;
+    }
+
+    // ---- Accounts ----
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    // A signed-in (non-anonymous) person asks for teacher access; an admin approves it in /admin.
+    match /accessRequests/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.auth.token.email != null
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.keys().hasOnly(['email', 'name', 'school', 'requestedAt']);
+      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Written only by the server (/api/join). Learners can read their own.
+    match /learnerSessions/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // ---- Item bank ----
+    // Only staff and learners who have joined a class can read test content,
+    // so a stranger who signs in anonymously cannot browse the item bank.
+    function canSeeItems() { return isStaff() || hasSession(); }
+
+    match /tests/{testCode} {
+      allow read: if canSeeItems();
+      allow write: if isAdmin();
+    }
+
+    match /items/{itemCode} {
+      allow read: if canSeeItems();       // content only, no keys
+      allow write: if isAdmin();
+      match /versions/{versionNo} {
+        allow read: if isStaff();
+        allow write: if isAdmin();
+      }
+    }
+
+    match /itemKeys/{itemCode} {
+      allow read: if isStaff();
+      allow write: if isAdmin();
+    }
+
+    match /questionnaires/{qId} {
+      allow read: if canSeeItems();
+      allow write: if isAdmin();
+    }
+
+    // ---- Classes ----
+    // List queries must filter on teacherUid (rules cannot look up each document in a list).
+    function ownsDoc() { return isStaff() && resource.data.teacherUid == request.auth.uid; }
+
+    match /classes/{classId} {
+      allow get: if teaches(classId) || isAdmin()
+                 || (hasSession() && session().classId == classId);
+      allow list: if isAdmin() || ownsDoc();
+      allow create: if isStaff() && request.resource.data.teacherUid == request.auth.uid;
+      allow update, delete: if teaches(classId) || isAdmin();
+
+      // Roster: real names live only here. Learners never read it.
+      match /learners/{learnerPid} {
+        allow read, write: if teaches(classId) || isAdmin();
+      }
+
+      // Parental consent records.
+      match /consents/{learnerPid} {
+        allow read, write: if teaches(classId) || isAdmin();
+      }
+    }
+
+    // ---- Assignments ----
+    match /assignments/{assignmentId} {
+      allow get: if isAdmin() || teaches(resource.data.classId)
+                 || (hasSession() && resource.data.classId == session().classId);
+      allow list: if isAdmin() || ownsDoc()
+                  || (hasSession() && resource.data.classId == session().classId);
+      allow create: if teaches(request.resource.data.classId)
+                    && request.resource.data.teacherUid == request.auth.uid;
+      allow update, delete: if teaches(resource.data.classId) || isAdmin();
+    }
+
+    // ---- Attempts (one per learner per assignment) ----
+    // Document id must be <assignmentId>_<uid>.
+    match /attempts/{attemptId} {
+      function attempt() { return get(/databases/$(database)/documents/attempts/$(attemptId)).data; }
+      function ownsAttempt() { return hasSession() && attempt().uid == request.auth.uid; }
+      function isOpen() { return !('submittedAt' in attempt()); }
+
+      allow get: if isAdmin() || teaches(resource.data.classId)
+                 || (signedIn() && resource.data.uid == request.auth.uid);
+      allow list: if isAdmin() || ownsDoc();
+
+      allow create: if hasSession()
+        && attemptId == request.resource.data.assignmentId + '_' + request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.learnerPid == session().learnerPid
+        && request.resource.data.classId == session().classId
+        && get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId)).data.classId == session().classId
+        && request.resource.data.teacherUid == get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId)).data.teacherUid
+        && !('submittedAt' in request.resource.data);
+
+      // Learner may only mark progress and submit, once.
+      allow update: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && !('submittedAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['submittedAt', 'lastActiveAt', 'itemsDone']);
+
+      // One document per item: the answer and that item's process events.
+      // One write per item keeps a 40-learner class near 2,000 writes per test.
+      match /itemLogs/{itemCode} {
+        allow read: if isAdmin() || teaches(attempt().classId) || ownsAttempt();
+        allow create, update: if ownsAttempt() && isOpen()
+          && request.resource.data.keys().hasOnly(['answers', 'reasoningText', 'events', 'answeredAt', 'itemVersion'])
+          && request.resource.data.events.size() <= 500;
+      }
+    }
+
+    // ---- Scores: written only by the server ----
+    match /scores/{attemptId} {
+      allow get: if isAdmin() || teaches(resource.data.classId)
+                 || (signedIn() && resource.data.uid == request.auth.uid);
+      allow list: if isAdmin() || ownsDoc();
+      allow write: if false;
+    }
+  }
+}

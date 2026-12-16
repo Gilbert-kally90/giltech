@@ -1,0 +1,8 @@
+node_modules/
+.next/
+out/
+backups/
+data/
+*service-account*.json
+.env*
+*.tsbuildinfo

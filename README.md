@@ -116,3 +116,10 @@ Connect: `ws://localhost:3001/ws?sessionId=<id>&token=<jwt>`
 - [ ] CBC competency report export
 - [ ] Mobile app (React Native / Flutter)
 - [ ] PostgreSQL migration for production
+
+## Assessment module
+
+The folder [`assessment/`](assessment/) holds the diagnostic assessment system (Next.js + Firebase):
+learner test player with offline support, teacher pages for classes, consent and results, and an
+admin page for the item bank. See [`assessment/README.md`](assessment/README.md).
+
